@@ -2587,6 +2587,16 @@
         }
       }
     },
+    "Shortcuts blocked by macOS secure input": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccourcis bloqués par la saisie sécurisée de macOS"
+          }
+        }
+      }
+    },
     "Show a workspace": {
       "localizations": {
         "fr": {

@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     lazy var workspaces = WorkspaceController(registry: registry)
     var ipc: IPCServer?
     var hotkeys: HotkeyService?
+    lazy var secureInput = SecureInputMonitor(isSessionLocked: { [registry] in registry.isSessionLocked })
     lazy var focus = FocusService(registry: registry)
     lazy var tiling = TilingController(registry: registry, workspaces: workspaces, focus: focus)
     lazy var drags = DragSnapController(registry: registry, commander: commander)
@@ -328,6 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             Log.info("keyboard layout changed: switcher keys updated")
         }
         if service.start() { hotkeys = service }
+        secureInput.onChange = { [weak self] in self?.refresh() }
+        secureInput.start()
         service.setOptionTap(enabled: config.config.taskbarEnabled && config.config.taskbarOptionOpensLauncher)
         // After start(): the tap thread must be running to receive it.
         service.update(layout: KeyboardLayout.current())
