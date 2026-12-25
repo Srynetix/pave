@@ -47,6 +47,7 @@ running app. PaveMac and PaveApp are tested by hand, on a real Mac (see
 | [`Arrangement`](../../Sources/PaveCore/Arrangement.swift) | Saved arrangements and how windows are matched to them |
 | [`Config`](../../Sources/PaveCore/Config.swift), [`ConfigField`](../../Sources/PaveCore/ConfigField.swift), [`TOML`](../../Sources/PaveCore/TOML.swift), [`ConfigEdit`](../../Sources/PaveCore/ConfigEdit.swift), [`TitlePattern`](../../Sources/PaveCore/TitlePattern.swift) | The configuration: a TOML subset reader, the parser and its defaults, edits as text, title patterns |
 | [`Hotkey`](../../Sources/PaveCore/Hotkey.swift), [`KeyRemap`](../../Sources/PaveCore/KeyRemap.swift) | Shortcuts and the actions they trigger; which keyboard gets which remapping |
+| [`SecureInput`](../../Sources/PaveCore/SecureInput.swift) | When a process holding secure input is worth a warning |
 | [`Updates`](../../Sources/PaveCore/Updates.swift), [`Minisign`](../../Sources/PaveCore/Minisign.swift), [`Blake2b`](../../Sources/PaveCore/Blake2b.swift) | Which release is newer and which file installs; checking its minisign signature |
 | [`Samples`](../../Sources/PaveCore/Samples.swift) | Timing samples for the log's p50 / p95 |
 
@@ -65,6 +66,7 @@ running app. PaveMac and PaveApp are tested by hand, on a real Mac (see
 | [`DockController`](../../Sources/PaveMac/DockController.swift) | Hides and restores the Dock |
 | [`ZonePicker`](../../Sources/PaveMac/ZonePicker.swift), [`ZoneEditor`](../../Sources/PaveMac/ZoneEditor.swift), [`ArrangementPicker`](../../Sources/PaveMac/ArrangementPicker.swift), [`ArrangementController`](../../Sources/PaveMac/ArrangementController.swift) | The pickers, the zone editor, saving and restoring arrangements |
 | [`HotkeyService`](../../Sources/PaveMac/HotkeyService.swift), [`KeyboardLayout`](../../Sources/PaveMac/KeyboardLayout.swift), [`KeyboardRemapService`](../../Sources/PaveMac/KeyboardRemapService.swift) | The event tap and its sessions, and the preset's characters it types; the keyboard layout's characters; `hidutil` remapping |
+| [`SecureInputMonitor`](../../Sources/PaveMac/SecureInputMonitor.swift) | Polls macOS's secure input, which hides the keys from the event tap |
 | [`ConfigStore`](../../Sources/PaveMac/ConfigStore.swift) | Reads, watches and reloads the config file |
 | [`IPCServer`](../../Sources/PaveMac/IPCServer.swift) | Serves the CLI on the Unix socket |
 | [`UpdateService`](../../Sources/PaveMac/UpdateService.swift) | Fetches releases, checks and installs an update |
@@ -109,7 +111,9 @@ flowchart LR
   runs that app's AX calls and receives its notifications. A hung app blocks only its thread;
   the registry marks it unresponsive.
 - **The tap thread** runs the `CGEventTap`, so a shortcut is never delayed by the rest of Pavé.
-  When macOS disables the tap anyway (a timeout, secure input), it is re-enabled at once.
+  When macOS disables the tap anyway (a timeout), it is re-enabled at once. Secure input is
+  different: the tap stays on but gets no key, so Pavé can only warn
+  ([ADR 9](../adrs/0009-warn-when-secure-input-blocks-shortcuts.md)).
 - **The socket queue** reads and writes CLI requests; requests are handled on the main actor.
 
 ## Main flows

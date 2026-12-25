@@ -117,6 +117,11 @@ them; right ⌘ becomes Alt Gr. Plug in a keyboard, wake
 the Mac, change a setting: the mapping is applied and checked again. Prefer
 Karabiner-Elements? Pavé steps aside.
 
+Every shortcut stopped at once? A process probably left macOS's *secure input* on, which hides
+the keyboard from other apps while a password is typed. After 20 seconds, Pavé's menu
+says so. macOS does not reliably tell which process it is: quit the apps that ask for passwords
+one by one, or log out.
+
 ### Settings you can see, a file you can trust
 
 <p align="center">

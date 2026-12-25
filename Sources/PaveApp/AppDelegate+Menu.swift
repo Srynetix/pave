@@ -64,6 +64,7 @@ extension AppDelegate {
     /// The one thing worth a look, if any (details in Settings > General).
     func currentWarning(trusted: Bool) -> String? {
         if !trusted { return String(localized: "Accessibility missing: Settings…") }
+        if secureInput.isBlocking { return String(localized: "Shortcuts blocked by macOS secure input") }
         if case .invalid = config.status { return String(localized: "Configuration not read: Settings…") }
         if NativeTiling.isEnabled { return String(localized: "macOS window tiling is on: Settings…") }
         if NativeTiling.stageManagerEnabled { return String(localized: "Stage Manager is on: Settings…") }
