@@ -84,6 +84,9 @@ public final class TaskbarController {
     var trashObserver: NSObjectProtocol?
     var finderWasFrontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     weak var previewAnchor: TaskbarButton?
+    /// Context menus being read or shown: no hover preview meanwhile, it would
+    /// come up behind the menu.
+    var openMenus = 0
 
     public init(
         registry: WindowRegistry, focus: FocusService, thumbnails: ThumbnailService, dock: DockController,

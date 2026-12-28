@@ -11,6 +11,7 @@ extension TaskbarController {
         if inside {
             hideTimer?.invalidate()
             showTimer?.invalidate()
+            guard openMenus == 0 else { return }
             guard !item.windowIDs.isEmpty else { return scheduleHide() }
             // Already showing one: follow the cursor at once, as Windows does.
             if preview.isVisible { return showPreview(item, anchor: button) }
