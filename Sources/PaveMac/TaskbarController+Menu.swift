@@ -7,8 +7,9 @@ import PaveCore
 /// and quit last.
 extension TaskbarController {
     func contextMenu(_ item: TaskbarItem, event: NSEvent, view: NSView) {
-        // The Dock only has a menu worth reading for a running app it knows.
-        guard let pid = item.pid, !item.app.hasPrefix("pid:") else {
+        // The Dock only has a menu worth reading for a running app it knows. It
+        // waits 2 s for a hung one, to get none of its actions.
+        guard let pid = item.pid, !item.app.hasPrefix("pid:"), registry.unresponsive[pid] == nil else {
             return showContextMenu(item, quickActions: [], event: event, view: view)
         }
         Task { [weak self] in

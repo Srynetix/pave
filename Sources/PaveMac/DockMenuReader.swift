@@ -13,21 +13,26 @@ import PaveCore
 /// titles: only counts are logged.
 @MainActor
 final class DockMenuReader {
-    /// How long the Dock gets to fill its menu (it takes ~40 ms).
-    nonisolated static let menuTimeout: TimeInterval = 0.3
+    /// A menu that takes longer is logged (it usually takes ~40 ms).
+    nonisolated static let slowMenu: TimeInterval = 0.3
     private let queue = DispatchQueue(label: "pave.dock-menu")
     private let mask = DockMenuMask()
+    /// One menu at a time: the Dock only shows one, and so does the mask.
+    private var isBusy = false
 
     /// The Dock menu of the app with this bundle ID, empty if it has no item.
-    func read(bundleID: String) async -> [DockMenuEntry] {
-        await masked(bundleID) { Self.withMenu(of: bundleID) { Self.entries(of: $0) } ?? [] }
+    /// nil while another menu is open.
+    func read(bundleID: String) async -> [DockMenuEntry]? {
+        guard !isBusy else { return nil }
+        return await masked(bundleID) { Self.withMenu(of: bundleID, pressing: false) { Self.entries(of: $0) } ?? [] }
     }
 
     /// Presses the entry at `path` (its title, then those of its submenus):
     /// the menu is opened again, as the app only answers its own menu's items.
     func press(bundleID: String, path: [String]) async {
+        while isBusy { try? await Task.sleep(for: .milliseconds(20)) }
         let pressed = await masked(bundleID) {
-            Self.withMenu(of: bundleID) { menu -> Bool in
+            Self.withMenu(of: bundleID, pressing: true) { menu -> Bool in
                 guard let entry = Self.find(path, in: menu) else { return false }
                 return AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success
             } ?? false
@@ -37,6 +42,8 @@ final class DockMenuReader {
 
     /// Runs `body` on the queue, the band the Dock's menu opens in covered.
     private func masked<T: Sendable>(_ bundleID: String, _ body: @escaping @Sendable () -> T) async -> T {
+        isBusy = true
+        defer { isBusy = false }
         let item = await onQueue { Self.itemFrame(bundleID) }
         let screens = NSScreen.screens.map(Screens.axFrame)
         let covered =
@@ -60,22 +67,64 @@ final class DockMenuReader {
         dockItem(bundleID)?.frame
     }
 
-    private nonisolated static func withMenu<T>(of bundleID: String, _ body: (AXUIElement) -> T) -> T? {
-        guard let item = dockItem(bundleID), AXUIElementPerformAction(item, "AXShowMenu" as CFString) == .success
-        else { return nil }
-        let deadline = Date().addingTimeInterval(menuTimeout)
-        var menu: AXUIElement?
-        while menu == nil, Date() < deadline {
-            menu = children(item).first { role($0) == kAXMenuRole && !children($0).isEmpty }
-            if menu == nil { usleep(10_000) }
+    /// Returns once the menu is off the screen, so that the mask can go.
+    private nonisolated static func withMenu<T>(
+        of bundleID: String, pressing: Bool, _ body: (AXUIElement) -> T
+    ) -> T? {
+        guard let item = dockItem(bundleID) else { return nil }
+        let asked = AXUIElementPerformAction(item, "AXShowMenu" as CFString)
+        // No answer in time is not a refusal: the menu may still open.
+        guard asked == .success || asked == .cannotComplete else { return nil }
+        let start = DispatchTime.now()
+        guard let menu = waitForMenu(of: item, since: start) else {
+            Log.info("taskbar: no Dock menu for \(bundleID)")
+            return nil
         }
-        guard let menu else { return nil }
+        let opened = elapsed(since: start)
+        if opened > slowMenu { Log.info("taskbar: Dock menu of \(bundleID) took \(Int(opened * 1000)) ms") }
         let result = body(menu)
-        // Pressing an entry closes the menu; reading leaves it open.
-        if children(item).contains(where: { role($0) == kAXMenuRole }) {
-            AXUIElementPerformAction(menu, kAXCancelAction as CFString)
-        }
+        close(menu, of: item, pressed: pressing)
         return result
+    }
+
+    private nonisolated static func waitForMenu(of item: AXUIElement, since start: DispatchTime) -> AXUIElement? {
+        while true {
+            let menu = children(item).first { role($0) == kAXMenuRole && !children($0).isEmpty }
+            switch DockMenu.opening(hasEntries: menu != nil, elapsed: elapsed(since: start)) {
+            case .ready: return menu
+            case .giveUp: return nil
+            case .wait: usleep(10_000)
+            }
+        }
+    }
+
+    private nonisolated static func close(_ menu: AXUIElement, of item: AXUIElement, pressed: Bool) {
+        let start = DispatchTime.now()
+        while true {
+            let isListed = children(item).contains { role($0) == kAXMenuRole }
+            switch DockMenu.closing(
+                isListed: isListed, isOnScreen: isMenuOnScreen(), pressed: pressed, elapsed: elapsed(since: start))
+            {
+            case .done: return
+            case .cancel: AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+            case .wait: break
+            }
+            usleep(5_000)
+        }
+    }
+
+    /// Whether a menu of the Dock is still drawn. Its windows belong to a
+    /// process of its own, `DockHelper`.
+    private nonisolated static func isMenuOnScreen() -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains {
+            ($0[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.popUpMenuWindow))
+                && ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("Dock") == true
+        }
+    }
+
+    private nonisolated static func elapsed(since start: DispatchTime) -> Double {
+        Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
     }
 
     private nonisolated static func dockItem(_ bundleID: String) -> AXUIElement? {

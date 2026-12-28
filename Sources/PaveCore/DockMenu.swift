@@ -45,6 +45,37 @@ public enum DockMenu {
         return Array(sections.joined(separator: [DockMenuEntry.separator]))
     }
 
+    public enum Opening: Equatable, Sendable {
+        case wait, ready, giveUp
+    }
+
+    /// The Dock waits up to 2 s for a slow app, then opens its menu without the
+    /// app's entries. Giving up sooner would leave that menu on screen.
+    public static let openTimeout: Double = 3
+
+    /// What to do `elapsed` seconds after asking the Dock for a menu.
+    public static func opening(hasEntries: Bool, elapsed: Double) -> Opening {
+        if hasEntries { return .ready }
+        return elapsed < openTimeout ? .wait : .giveUp
+    }
+
+    public enum Closing: Equatable, Sendable {
+        case wait, cancel, done
+    }
+
+    /// A pressed entry closes the menu by itself, after a blink: canceled only
+    /// if it is still there after this long.
+    public static let pressGrace: Double = 0.3
+    /// The screen must not stay covered by a menu that never closes.
+    public static let closeTimeout: Double = 1
+
+    /// What to do `elapsed` seconds after the menu was read, or an entry
+    /// pressed. Its window outlives it in Accessibility by some 15 to 70 ms.
+    public static func closing(isListed: Bool, isOnScreen: Bool, pressed: Bool, elapsed: Double) -> Closing {
+        if !isListed && !isOnScreen || elapsed >= closeTimeout { return .done }
+        return isListed && (!pressed || elapsed >= pressGrace) ? .cancel : .wait
+    }
+
     /// How far from the Dock's edge its menu may reach: wide enough for its
     /// longest window titles.
     public static let maskDepth: Double = 700
