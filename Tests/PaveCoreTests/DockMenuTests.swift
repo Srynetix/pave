@@ -54,6 +54,28 @@ import Testing
         #expect(DockMenu.quickActions(entries, windowTitles: []) == [DockMenuEntry("New Window")])
     }
 
+    @Test func aSlowAppsMenuIsWaitedForUntilTheDockOpensIt() {
+        #expect(DockMenu.opening(hasEntries: true, elapsed: 0.04) == .ready)
+        // The Dock opens the menu of a hung app after 2 s.
+        #expect(DockMenu.opening(hasEntries: false, elapsed: 2.1) == .wait)
+        #expect(DockMenu.opening(hasEntries: true, elapsed: 2.1) == .ready)
+        #expect(DockMenu.opening(hasEntries: false, elapsed: DockMenu.openTimeout) == .giveUp)
+    }
+
+    @Test func theMenuIsClosedOnlyOnceItsWindowIsGone() {
+        func closing(_ listed: Bool, _ onScreen: Bool, pressed: Bool = false, _ elapsed: Double) -> DockMenu.Closing {
+            DockMenu.closing(isListed: listed, isOnScreen: onScreen, pressed: pressed, elapsed: elapsed)
+        }
+        #expect(closing(true, true, 0) == .cancel)
+        #expect(closing(false, true, 0.02) == .wait)
+        #expect(closing(false, false, 0.04) == .done)
+        // A pressed entry closes the menu by itself, unless it does not.
+        #expect(closing(true, true, pressed: true, 0.1) == .wait)
+        #expect(closing(true, true, pressed: true, DockMenu.pressGrace) == .cancel)
+        // The screen never stays covered.
+        #expect(closing(true, true, DockMenu.closeTimeout) == .done)
+    }
+
     let screen = Rect(x: 0, y: 0, width: 1800, height: 1169)
 
     @Test func theMaskCoversTheBandAlongTheDocksEdge() {

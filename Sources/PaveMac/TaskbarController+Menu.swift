@@ -7,11 +7,18 @@ import PaveCore
 /// and quit last.
 extension TaskbarController {
     func contextMenu(_ item: TaskbarItem, event: NSEvent, view: NSView) {
-        // The Dock only has a menu worth reading for a running app it knows.
-        guard let pid = item.pid, !item.app.hasPrefix("pid:") else {
+        let hadPreview = preview.isVisible
+        hidePreview()
+        // The Dock only has a menu worth reading for a running app it knows. It
+        // waits 2 s for a hung one, to get none of its actions.
+        guard let pid = item.pid, !item.app.hasPrefix("pid:"), registry.unresponsive[pid] == nil else {
             return showContextMenu(item, quickActions: [], event: event, view: view)
         }
+        openMenus += 1
         Task { [weak self] in
+            defer { self?.openMenus -= 1 }
+            // The mask is a picture of the screen: the preview must be off it first.
+            if hadPreview { try? await Task.sleep(for: DockMenuMask.frameDelay) }
             guard let entries = await self?.dockMenu.read(bundleID: item.app), let self else { return }
             let titles = Set(self.registry.store.windows.values.filter { $0.pid == pid }.map(\.title))
             let actions = DockMenu.quickActions(entries, windowTitles: titles)
@@ -80,6 +87,10 @@ extension TaskbarController {
                 })
         }
         if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.numberOfItems - 1) }
+        // A click on a group may have brought its previews up while the menu was read.
+        hidePreview()
+        openMenus += 1
+        defer { openMenus -= 1 }
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
 

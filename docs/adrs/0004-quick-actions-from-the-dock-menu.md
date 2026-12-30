@@ -1,6 +1,6 @@
 # 4. The taskbar shows an app's quick actions, read from its Dock menu
 
-- **Status:** accepted
+- **Status:** accepted, revised by [ADR 10](0010-wait-for-the-dock-menu-to-close.md) for the timing
 - **Date:** 2026-11-19
 - **Deciders:** Denis Bourge
 
